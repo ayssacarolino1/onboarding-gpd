@@ -4,3 +4,4 @@ dist
 .postman/
 postman/
 .vscode/
+node_modules/
