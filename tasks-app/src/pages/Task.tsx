@@ -77,6 +77,12 @@ export default function TaskPage() {
   const [bloqueando, setBloqueando] = useState(false);
   const [erroBloqueio, setErroBloqueio] = useState("");
   const isEditor = getUser()?.role === "EDITOR";
+  const [editando, setEditando] = useState(false);
+  const [novoTitulo, setNovoTitulo] = useState("");
+  const [novaDescricao, setNovaDescricao] = useState("");
+  const [novaPrioridade, setNovaPrioridade] = useState("Média");
+  const [salvando, setSalvando] = useState(false);
+  const [erroEdicao, setErroEdicao] = useState("");
 
   useEffect(() => {
     let ativo = true;
@@ -167,6 +173,47 @@ export default function TaskPage() {
     }
   }
 
+  function iniciarEdicao() {
+    if (!task) return;
+    setNovoTitulo(task.title);
+    setNovaDescricao(task.description ?? "");
+    setNovaPrioridade(task.priority);
+    setErroEdicao("");
+    setEditando(true);
+  }
+
+  async function salvarEdicao(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErroEdicao("");
+    setSalvando(true);
+
+    try {
+      await api(`/tasks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: novoTitulo,
+          description: novaDescricao,
+          priority: novaPrioridade,
+        }),
+      });
+      setEditando(false);
+      setRecarregar((n) => n + 1);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        clearToken();
+        navigate("/login", { replace: true });
+        return;
+      }
+      setErroEdicao(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível conectar à API.",
+      );
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   const opcoes = task
     ? todas.filter(
       (t) => t.id !== task.id && !task.blockedBy.some((b) => b.id === t.id),
@@ -190,21 +237,88 @@ export default function TaskPage() {
 
         {task && (
           <>
-            <p className="text-sm text-gray-400 mb-1">Tarefa #{task.id}</p>
-            <h1 className="text-2xl font-bold text-gray-800 mb-4">{task.title}</h1>
+            {editando ? (
+              <form onSubmit={salvarEdicao} className="space-y-3">
+                <p className="text-sm text-gray-400">Tarefa #{task.id}</p>
 
-            <div className="flex flex-wrap gap-2 mb-6">
-              <span className="text-xs bg-pink-100 text-[#DB4D87] px-3 py-1 rounded-full">
-                {task.priority}
-              </span>
-              <span className="text-xs bg-gray-100 text-gray-600 px-3 py-1 rounded-full">
-                {nomeStatus[task.status]}
-              </span>
-            </div>
+                <input
+                  type="text"
+                  value={novoTitulo}
+                  onChange={(e) => setNovoTitulo(e.target.value)}
+                  required
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2 text-lg font-semibold outline-none focus:border-[#DB4D87]"
+                />
 
-            <p className="text-gray-700 whitespace-pre-wrap">
-              {task.description ?? "Sem descrição."}
-            </p>
+                <select
+                  value={novaPrioridade}
+                  onChange={(e) => setNovaPrioridade(e.target.value)}
+                  className="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#DB4D87]"
+                >
+                  <option value="Alta">Alta</option>
+                  <option value="Média">Média</option>
+                  <option value="Baixa">Baixa</option>
+                </select>
+
+                <textarea
+                  value={novaDescricao}
+                  onChange={(e) => setNovaDescricao(e.target.value)}
+                  rows={5}
+                  placeholder="Descrição"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2 text-sm outline-none focus:border-[#DB4D87]"
+                />
+
+                {erroEdicao && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {erroEdicao}
+                  </p>
+                )}
+
+                <div className="flex gap-3">
+                  <button
+                    type="submit"
+                    disabled={salvando}
+                    className="bg-[#DB4D87] hover:bg-[#C33B73] disabled:opacity-60 text-white px-5 py-2 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    {salvando ? "Salvando..." : "Salvar"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditando(false)}
+                    className="text-sm text-gray-500 hover:text-gray-700"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className="text-sm text-gray-400 mb-1">Tarefa #{task.id}</p>
+                <h1 className="text-2xl font-bold text-gray-800 mb-4">{task.title}</h1>
+
+                <div className="flex flex-wrap gap-2 mb-6">
+                  <span className="text-xs bg-pink-100 text-[#DB4D87] px-3 py-1 rounded-full">
+                    {task.priority}
+                  </span>
+                  <span className="text-xs bg-gray-100 text-gray-600 px-3 py-1 rounded-full">
+                    {nomeStatus[task.status]}
+                  </span>
+                </div>
+
+                <p className="text-gray-700 whitespace-pre-wrap">
+                  {task.description || "Sem descrição."}
+                </p>
+
+                {isEditor && (
+                  <button
+                    type="button"
+                    onClick={iniciarEdicao}
+                    className="mt-4 text-sm text-[#DB4D87] font-semibold hover:text-[#C33B73]"
+                  >
+                    Editar tarefa
+                  </button>
+                )}
+              </>
+            )}
 
             <ListaRelacionadas
               titulo="Espera por"
