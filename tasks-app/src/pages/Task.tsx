@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, clearToken } from "../lib/api";
+import { api, ApiError, clearToken, getUser } from "../lib/api";
 
 type Related = { id: number; title: string; status: "todo" | "doing" | "done" };
 
@@ -25,10 +26,12 @@ function ListaRelacionadas({
   titulo,
   vazio,
   tarefas,
+  onRemover,
 }: {
   titulo: string;
   vazio: string;
   tarefas: Related[];
+  onRemover?: (tarefa: Related) => void;
 }) {
   return (
     <section className="mt-8">
@@ -38,11 +41,22 @@ function ListaRelacionadas({
       ) : (
         <ul className="space-y-1">
           {tarefas.map((t) => (
-            <li key={t.id} className="text-sm">
-              <Link to={`/task/${t.id}`} className="text-[#DB4D87] hover:text-[#C33B73]">
-                #{t.id} {t.title}
-              </Link>{" "}
-              <span className="text-gray-500">({nomeStatus[t.status]})</span>
+            <li key={t.id} className="text-sm flex items-center gap-3">
+              <span>
+                <Link to={`/task/${t.id}`} className="text-[#DB4D87] hover:text-[#C33B73]">
+                  #{t.id} {t.title}
+                </Link>{" "}
+                <span className="text-gray-500">({nomeStatus[t.status]})</span>
+              </span>
+              {onRemover && (
+                <button
+                  type="button"
+                  onClick={() => onRemover(t)}
+                  className="text-xs text-gray-500 hover:text-red-600"
+                >
+                  Remover
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -57,6 +71,12 @@ export default function TaskPage() {
   const [task, setTask] = useState<Task | null>(null);
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(true);
+  const [recarregar, setRecarregar] = useState(0);
+  const [todas, setTodas] = useState<Related[]>([]);
+  const [escolhida, setEscolhida] = useState("");
+  const [bloqueando, setBloqueando] = useState(false);
+  const [erroBloqueio, setErroBloqueio] = useState("");
+  const isEditor = getUser()?.role === "EDITOR";
 
   useEffect(() => {
     let ativo = true;
@@ -88,7 +108,70 @@ export default function TaskPage() {
     return () => {
       ativo = false;
     };
-  }, [id, navigate]);
+  }, [id, navigate, recarregar]);
+
+  useEffect(() => {
+    if (!isEditor) return;
+    api<Related[]>("/tasks")
+      .then(setTodas)
+      .catch(() => setTodas([]));
+  }, [isEditor]);
+
+  async function bloquear(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!escolhida) return;
+
+    setErroBloqueio("");
+    setBloqueando(true);
+
+    try {
+      await api(`/tasks/${id}/blockers`, {
+        method: "POST",
+        body: JSON.stringify({ blockerId: Number(escolhida) }),
+      });
+      setEscolhida("");
+      setRecarregar((n) => n + 1);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        clearToken();
+        navigate("/login", { replace: true });
+        return;
+      }
+      setErroBloqueio(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível conectar à API.",
+      );
+    } finally {
+      setBloqueando(false);
+    }
+  }
+
+  async function removerBloqueio(blockerId: number, blockedId: number) {
+    setErroBloqueio("");
+
+    try {
+      await api(`/tasks/${blockedId}/blockers/${blockerId}`, { method: "DELETE" });
+      setRecarregar((n) => n + 1);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        clearToken();
+        navigate("/login", { replace: true });
+        return;
+      }
+      setErroBloqueio(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível conectar à API.",
+      );
+    }
+  }
+
+  const opcoes = task
+    ? todas.filter(
+      (t) => t.id !== task.id && !task.blockedBy.some((b) => b.id === t.id),
+    )
+    : [];
 
   return (
     <main className="min-h-screen bg-[#FFF0F5] p-6 md:p-10">
@@ -127,12 +210,51 @@ export default function TaskPage() {
               titulo="Espera por"
               vazio="Nenhuma tarefa bloqueia esta."
               tarefas={task.blockedBy}
+              onRemover={isEditor ? (t) => removerBloqueio(t.id, task.id) : undefined}
             />
             <ListaRelacionadas
               titulo="Bloqueia"
               vazio="Esta tarefa não bloqueia nenhuma outra."
               tarefas={task.blocks}
+              onRemover={isEditor ? (t) => removerBloqueio(task.id, t.id) : undefined}
             />
+
+            {isEditor && (
+              <form onSubmit={bloquear} className="mt-8 border-t border-gray-100 pt-6">
+                <h2 className="text-sm font-bold text-gray-700 mb-2">
+                  Bloquear esta tarefa até que eu conclua outra
+                </h2>
+
+                <div className="flex gap-2">
+                  <select
+                    value={escolhida}
+                    onChange={(e) => setEscolhida(e.target.value)}
+                    className="flex-1 min-w-0 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#DB4D87]"
+                  >
+                    <option value="">Escolha a tarefa que precisa ser concluída antes...</option>
+                    {opcoes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        #{t.id} {t.title}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="submit"
+                    disabled={!escolhida || bloqueando}
+                    className="bg-[#DB4D87] hover:bg-[#C33B73] disabled:opacity-60 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    Bloquear
+                  </button>
+                </div>
+
+                {erroBloqueio && (
+                  <p role="alert" className="mt-2 text-sm text-red-600">
+                    {erroBloqueio}
+                  </p>
+                )}
+              </form>
+            )}
 
             <p className="text-xs text-gray-400 mt-6">
               Criada em {new Date(task.createdAt).toLocaleDateString("pt-BR")}
