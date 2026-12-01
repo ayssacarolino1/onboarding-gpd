@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, clearToken, getUser } from "../lib/api";
+
 
 type Status = "todo" | "doing" | "done";
 
@@ -212,7 +213,11 @@ export default function Kanban() {
                   {doStatus.map((task) => (
                     <div key={task.id} className="bg-white rounded-lg p-4 shadow-sm">
                       <p className="text-xs text-gray-400 mb-1">#{task.id}</p>
-                      <h4 className="font-semibold text-gray-800 mb-3">{task.title}</h4>
+                      <h4 className="font-semibold mb-3">
+                        <Link to={`/task/${task.id}`} className="text-gray-800 hover:text-[#DB4D87]">
+                          {task.title}
+                        </Link>
+                      </h4>
                       <span className="text-xs bg-pink-100 text-[#DB4D87] px-3 py-1 rounded-full">
                         {task.priority}
                       </span>

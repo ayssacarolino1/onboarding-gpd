@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import Login from "./pages/Login";
 import Kanban from "./pages/Kanban";
 import { getToken } from "./lib/api";
+import TaskPage from "./pages/Task";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   return getToken() ? <>{children}</> : <Navigate to="/login" replace />;
@@ -17,6 +18,14 @@ export default function App() {
         element={
           <RequireAuth>
             <Kanban />
+          </RequireAuth>
+        }
+      />
+            <Route
+        path="/task/:id"
+        element={
+          <RequireAuth>
+            <TaskPage />
           </RequireAuth>
         }
       />
