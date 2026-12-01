@@ -146,6 +146,11 @@ export default function Kanban() {
               {user.name} · {user.role === "EDITOR" ? "Editor" : "Leitor"}
             </span>
           )}
+          {isEditor && (
+            <Link to="/users" className="text-sm text-[#DB4D87] font-semibold hover:text-[#C33B73]">
+              Usuários
+            </Link>
+          )}
           <button
             onClick={sair}
             className="text-sm text-[#DB4D87] font-semibold hover:text-[#C33B73]"
