@@ -29,7 +29,22 @@ export async function getTask(req: Request, res: Response) {
       return res.status(404).json({ message: "Tarefa não encontrada." });
     }
 
-    return res.status(200).json(task);
+        const [esperaPor, bloqueia] = await Promise.all([
+      prisma.taskBlock.findMany({
+        where: { blockedId: id },
+        include: { blocker: { select: { id: true, title: true, status: true } } },
+      }),
+      prisma.taskBlock.findMany({
+        where: { blockerId: id },
+        include: { blocked: { select: { id: true, title: true, status: true } } },
+      }),
+    ]);
+
+    return res.status(200).json({
+      ...task,
+      blockedBy: esperaPor.map((b) => b.blocker),
+      blocks: bloqueia.map((b) => b.blocked),
+    });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Erro interno do servidor." });
