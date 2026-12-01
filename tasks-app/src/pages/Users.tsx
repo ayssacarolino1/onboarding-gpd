@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, ApiError, clearToken, getUser } from "../lib/api";
+import { api, ApiError, clearToken, getUser, setUser } from "../lib/api";
 import type { User } from "../lib/api";
 
 export default function Users() {
@@ -15,6 +15,10 @@ export default function Users() {
     const navigate = useNavigate();
     const [ocupado, setOcupado] = useState<number | null>(null);
     const eu = getUser();
+    const [editandoId, setEditandoId] = useState<number | null>(null);
+    const [edNome, setEdNome] = useState("");
+    const [edEmail, setEdEmail] = useState("");
+    const [edSenha, setEdSenha] = useState("");
 
     function tratarErro(error: unknown) {
         if (error instanceof ApiError && error.status === 401) {
@@ -122,6 +126,42 @@ export default function Users() {
         }
     }
 
+    function iniciarEdicao(u: User) {
+        setErro("");
+        setEditandoId(u.id);
+        setEdNome(u.name);
+        setEdEmail(u.email);
+        setEdSenha("");
+    }
+
+    async function salvarEdicao(e: FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        if (editandoId === null) return;
+
+        setErro("");
+        setOcupado(editandoId);
+
+        const dados: { name: string; email: string; password?: string } = {
+            name: edNome,
+            email: edEmail,
+        };
+        if (edSenha) dados.password = edSenha;
+
+        try {
+            const atualizado = await api<User>(`/users/${editandoId}`, {
+                method: "PATCH",
+                body: JSON.stringify(dados),
+            });
+            setUsers((atuais) => atuais.map((u) => (u.id === atualizado.id ? atualizado : u)));
+            if (atualizado.id === eu?.id) setUser(atualizado);
+            setEditandoId(null);
+        } catch (error) {
+            tratarErro(error);
+        } finally {
+            setOcupado(null);
+        }
+    }
+
     return (
         <main className="min-h-screen bg-[#FFF0F5] p-6 md:p-10">
             <Link to="/" className="text-sm text-[#DB4D87] font-semibold hover:text-[#C33B73]">
@@ -187,19 +227,66 @@ export default function Users() {
                     <p className="text-gray-500">Carregando usuários...</p>
                 ) : (
                     <ul className="divide-y divide-gray-100">
-                        {users.map((u) => (
-                            <li key={u.id} className="py-3 flex justify-between gap-4 text-sm">
-                                <span>
-                                    <span className="font-semibold text-gray-800">{u.name}</span>
-                                    <span className="block text-gray-500">{u.email}</span>
-                                </span>
-                                <div className="flex items-center gap-3 h-fit">
-                                    {u.id === eu?.id ? (
-                                        <span className="text-xs bg-pink-100 text-[#DB4D87] px-3 py-1 rounded-full">
-                                            {u.role === "EDITOR" ? "Editor" : "Leitor"} (você)
-                                        </span>
-                                    ) : (
-                                        <>
+                        {users.map((u) =>
+                            editandoId === u.id ? (
+                                <li key={u.id} className="py-3">
+                                    <form onSubmit={salvarEdicao} className="space-y-2">
+                                        <input
+                                            type="text"
+                                            value={edNome}
+                                            onChange={(e) => setEdNome(e.target.value)}
+                                            placeholder="Nome"
+                                            required
+                                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#DB4D87]"
+                                        />
+                                        <input
+                                            type="email"
+                                            value={edEmail}
+                                            onChange={(e) => setEdEmail(e.target.value)}
+                                            placeholder="E-mail"
+                                            required
+                                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#DB4D87]"
+                                        />
+                                        <input
+                                            type="password"
+                                            value={edSenha}
+                                            onChange={(e) => setEdSenha(e.target.value)}
+                                            placeholder="Nova senha (deixe vazio para manter a atual)"
+                                            autoComplete="new-password"
+                                            minLength={8}
+                                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-[#DB4D87]"
+                                        />
+                                        <div className="flex gap-3">
+                                            <button
+                                                type="submit"
+                                                disabled={ocupado === u.id}
+                                                className="bg-[#DB4D87] hover:bg-[#C33B73] disabled:opacity-60 text-white px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors"
+                                            >
+                                                Salvar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditandoId(null)}
+                                                className="text-sm text-gray-500 hover:text-gray-700"
+                                            >
+                                                Cancelar
+                                            </button>
+                                        </div>
+                                    </form>
+                                </li>
+                            ) : (
+                                <li key={u.id} className="py-3 flex justify-between gap-4 text-sm">
+                                    <span>
+                                        <span className="font-semibold text-gray-800">{u.name}</span>
+                                        <span className="block text-gray-500">{u.email}</span>
+                                    </span>
+
+                                    <div className="flex items-center gap-3 h-fit">
+                                        {u.id === eu?.id ? (
+                                            <span className="text-xs bg-pink-100 text-[#DB4D87] px-3 py-1 rounded-full">
+                                                {u.role === "EDITOR" ? "Editor" : "Leitor"} (você)
+                                            </span>
+                                        ) : (
                                             <select
                                                 value={u.role}
                                                 disabled={ocupado === u.id}
@@ -209,6 +296,17 @@ export default function Users() {
                                                 <option value="LEITOR">Leitor</option>
                                                 <option value="EDITOR">Editor</option>
                                             </select>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            onClick={() => iniciarEdicao(u)}
+                                            className="text-xs text-[#DB4D87] font-semibold hover:text-[#C33B73]"
+                                        >
+                                            Editar
+                                        </button>
+
+                                        {u.id !== eu?.id && (
                                             <button
                                                 type="button"
                                                 disabled={ocupado === u.id}
@@ -217,11 +315,11 @@ export default function Users() {
                                             >
                                                 Excluir
                                             </button>
-                                        </>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
+                                        )}
+                                    </div>
+                                </li>
+                            ),
+                        )}
                     </ul>
                 )}
             </div>
