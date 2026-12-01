@@ -259,6 +259,21 @@ export async function moveTask(req: Request, res: Response) {
       });
     }
 
+        if (task.status === "done" && status !== "done") {
+      const dependents = await prisma.taskBlock.findMany({
+        where: { blockerId: id, blocked: { status: { not: "todo" } } },
+        include: { blocked: { select: { id: true, title: true, status: true } } },
+      });
+
+      if (dependents.length > 0) {
+        return res.status(409).json({
+          message:
+            "Esta tarefa não pode ser reaberta porque tarefas que dependem dela já saíram de A fazer.",
+          dependents: dependents.map((d) => d.blocked),
+        });
+      }
+    }
+    
     const updated = await prisma.task.update({ where: { id }, data: { status } });
 
     return res.status(200).json(updated);
