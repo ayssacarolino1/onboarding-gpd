@@ -83,6 +83,7 @@ export default function TaskPage() {
   const [novaPrioridade, setNovaPrioridade] = useState("Média");
   const [salvando, setSalvando] = useState(false);
   const [erroEdicao, setErroEdicao] = useState("");
+  const [excluindo, setExcluindo] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -214,6 +215,37 @@ export default function TaskPage() {
     }
   }
 
+  async function excluirTarefa() {
+    if (!task) return;
+
+    const aviso =
+      task.blocks.length > 0
+        ? `Excluir a tarefa #${task.id}? As ${task.blocks.length} tarefa(s) que dependem dela serão liberadas.`
+        : `Excluir a tarefa #${task.id}? Esta ação não pode ser desfeita.`;
+
+    if (!window.confirm(aviso)) return;
+
+    setErroEdicao("");
+    setExcluindo(true);
+
+    try {
+      await api(`/tasks/${task.id}`, { method: "DELETE" });
+      navigate("/", { replace: true });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        clearToken();
+        navigate("/login", { replace: true });
+        return;
+      }
+      setErroEdicao(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível conectar à API.",
+      );
+      setExcluindo(false);
+    }
+  }
+
   const opcoes = task
     ? todas.filter(
       (t) => t.id !== task.id && !task.blockedBy.some((b) => b.id === t.id),
@@ -309,13 +341,29 @@ export default function TaskPage() {
                 </p>
 
                 {isEditor && (
-                  <button
-                    type="button"
-                    onClick={iniciarEdicao}
-                    className="mt-4 text-sm text-[#DB4D87] font-semibold hover:text-[#C33B73]"
-                  >
-                    Editar tarefa
-                  </button>
+                  <div className="mt-4 flex gap-4">
+                    <button
+                      type="button"
+                      onClick={iniciarEdicao}
+                      className="text-sm text-[#DB4D87] font-semibold hover:text-[#C33B73]"
+                    >
+                      Editar tarefa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={excluirTarefa}
+                      disabled={excluindo}
+                      className="text-sm text-gray-500 hover:text-red-600 disabled:opacity-50"
+                    >
+                      Excluir tarefa
+                    </button>
+                  </div>
+                )}
+
+                {erroEdicao && !editando && (
+                  <p role="alert" className="mt-2 text-sm text-red-600">
+                    {erroEdicao}
+                  </p>
                 )}
               </>
             )}
