@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Toaster } from "react-hot-toast";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Login from "./pages/Login";
 import Kanban from "./pages/Kanban";
@@ -16,7 +17,9 @@ function RequireEditor({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <Toaster position="top-right" />
+      <Routes>
       <Route path="/login" element={<Login />} />
       <Route
         path="/"
@@ -46,5 +49,6 @@ export default function App() {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

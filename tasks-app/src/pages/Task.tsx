@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import toast from "react-hot-toast";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, clearToken, getUser } from "../lib/api";
 
@@ -75,7 +76,6 @@ export default function TaskPage() {
   const [todas, setTodas] = useState<Related[]>([]);
   const [escolhida, setEscolhida] = useState("");
   const [bloqueando, setBloqueando] = useState(false);
-  const [erroBloqueio, setErroBloqueio] = useState("");
   const isEditor = getUser()?.role === "EDITOR";
   const [editando, setEditando] = useState(false);
   const [novoTitulo, setNovoTitulo] = useState("");
@@ -128,7 +128,6 @@ export default function TaskPage() {
     e.preventDefault();
     if (!escolhida) return;
 
-    setErroBloqueio("");
     setBloqueando(true);
 
     try {
@@ -144,7 +143,7 @@ export default function TaskPage() {
         navigate("/login", { replace: true });
         return;
       }
-      setErroBloqueio(
+      toast.error(
         error instanceof ApiError
           ? error.message
           : "Não foi possível conectar à API.",
@@ -155,8 +154,6 @@ export default function TaskPage() {
   }
 
   async function removerBloqueio(blockerId: number, blockedId: number) {
-    setErroBloqueio("");
-
     try {
       await api(`/tasks/${blockedId}/blockers/${blockerId}`, { method: "DELETE" });
       setRecarregar((n) => n + 1);
@@ -166,7 +163,7 @@ export default function TaskPage() {
         navigate("/login", { replace: true });
         return;
       }
-      setErroBloqueio(
+      toast.error(
         error instanceof ApiError
           ? error.message
           : "Não foi possível conectar à API.",
@@ -409,12 +406,6 @@ export default function TaskPage() {
                     Bloquear
                   </button>
                 </div>
-
-                {erroBloqueio && (
-                  <p role="alert" className="mt-2 text-sm text-red-600">
-                    {erroBloqueio}
-                  </p>
-                )}
               </form>
             )}
 
