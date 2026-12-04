@@ -2,8 +2,12 @@ import type { Request, Response } from "express";
 import prisma from "../lib/prisma.js";
 import { wouldCreateCycle } from "../lib/cycles.js";
 import { pendingBlockers } from "../lib/blocking.js";
+import type { BlockerInfo } from "../lib/blocking.js";
 
 const PRIORITIES = ["Alta", "Média", "Baixa"];
+
+type BlockerRelation = { blocker: BlockerInfo };
+type BlockedRelation = { blocked: BlockerInfo };
 
 export async function listTasks(_req: Request, res: Response) {
   try {
@@ -29,7 +33,22 @@ export async function getTask(req: Request, res: Response) {
       return res.status(404).json({ message: "Tarefa não encontrada." });
     }
 
-    return res.status(200).json(task);
+    const [esperaPor, bloqueia] = await Promise.all([
+      prisma.taskBlock.findMany({
+        where: { blockedId: id },
+        include: { blocker: { select: { id: true, title: true, status: true } } },
+      }),
+      prisma.taskBlock.findMany({
+        where: { blockerId: id },
+        include: { blocked: { select: { id: true, title: true, status: true } } },
+      }),
+    ]);
+
+    return res.status(200).json({
+      ...task,
+      blockedBy: esperaPor.map((b: BlockerRelation) => b.blocker),
+      blocks: bloqueia.map((b: BlockedRelation) => b.blocked),
+    });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Erro interno do servidor." });
@@ -234,7 +253,7 @@ export async function moveTask(req: Request, res: Response) {
     const pending = pendingBlockers(
       task.status,
       status,
-      blockers.map((b) => b.blocker),
+      blockers.map((b: BlockerRelation) => b.blocker),
     );
 
     if (pending.length > 0) {
@@ -242,6 +261,21 @@ export async function moveTask(req: Request, res: Response) {
         message: "Esta tarefa está bloqueada por tarefas ainda não concluídas.",
         blockers: pending,
       });
+    }
+
+    if (task.status === "done" && status !== "done") {
+      const dependents = await prisma.taskBlock.findMany({
+        where: { blockerId: id, blocked: { status: { not: "todo" } } },
+        include: { blocked: { select: { id: true, title: true, status: true } } },
+      });
+
+      if (dependents.length > 0) {
+        return res.status(409).json({
+          message:
+            "Esta tarefa não pode ser reaberta porque tarefas que dependem dela já saíram de A fazer.",
+          dependents: dependents.map((d: BlockedRelation) => d.blocked),
+        });
+      }
     }
 
     const updated = await prisma.task.update({ where: { id }, data: { status } });
